@@ -1,0 +1,27 @@
+{
+  "status": "PASS_MECHANICAL_ACCEPTANCE",
+  "completedAt": "2026-10-12 15:16:39",
+  "completedTrials": 1100,
+  "factorialTrials": 100,
+  "sensitivityTrials": 1000,
+  "csvRows": {
+    "perSeed": 8400,
+    "sensitivity": 140,
+    "factorial": 49
+  },
+  "exits": {
+    "octave": 0,
+    "wrapper": 0
+  },
+  "formal50Complete": true,
+  "boundary": "Original-stabilization N=50; unadjusted descriptive intervals; same historical baseline provenance caveat as the frozen study. No cross-cohort runtime comparisons.",
+  "baselineReuse": "The 50 core records provide B/C; 1100 records provide 22 additional settings.",
+  "checks": [
+    "frozen source and design",
+    "50 baseline file hashes",
+    "all 1100 effective configurations and actual input fingerprints",
+    "all raw metrics and summary statistics",
+    "paired t intervals with 49 degrees of freedom",
+    "saved seed-2 full replay at absolute tolerance 1e-10"
+  ]
+}

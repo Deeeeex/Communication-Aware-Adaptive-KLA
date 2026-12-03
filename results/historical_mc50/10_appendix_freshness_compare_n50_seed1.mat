@@ -1,0 +1,59 @@
+# Created by Octave 11.1.0, Fri May 29 07:02:54 2026 CST
+# name: reportPath
+# type: sq_string
+# elements: 1
+# length: 110
+/Users/dex/Desktop/Code/MULTISENSOR-LMB-FILTERS/RUN/GA/Del_GA_TIERED_LINK_FRESHNESS_COMPARE_20260529_070254.md
+
+
+# name: summary
+# type: scalar struct
+# ndims: 2
+ 1 1
+# length: 2
+# name: consensus
+# type: scalar struct
+# ndims: 2
+ 1 1
+# length: 6
+# name: ospaControl
+# type: scalar
+1.8036137928144598
+
+
+# name: ospaExperiment
+# type: scalar
+1.8035142337131902
+
+
+# name: posControl
+# type: scalar
+1.5522042464714574
+
+
+# name: posExperiment
+# type: scalar
+1.5513943328247732
+
+
+# name: cardControl
+# type: scalar
+0.20309999999999997
+
+
+# name: cardExperiment
+# type: scalar
+0.20302500000000001
+
+
+
+
+# name: meanPDropBySensor
+# type: matrix
+# rows: 1
+# columns: 8
+ 0.20000000000000001 0.17400000000000002 0.218 0.19600000000000001 0.19600000000000001 0.23199999999999998 0.19 0.19400000000000003
+
+
+
+

@@ -1,0 +1,203 @@
+# Created by Octave 11.1.0, Sat May 30 04:29:25 2026 CST
+# name: reportPath
+# type: sq_string
+# elements: 1
+# length: 106
+/Users/dex/Desktop/Code/MULTISENSOR-LMB-FILTERS/RUN/GA/GA_ASSOCIATION_AMBIGUITY_COMPARE_20260530_042925.md
+
+
+# name: summary
+# type: scalar struct
+# ndims: 2
+ 1 1
+# length: 5
+# name: consensus
+# type: scalar struct
+# ndims: 2
+ 1 1
+# length: 6
+# name: ospaBase
+# type: scalar
+1.7891442767496637
+
+
+# name: ospaAdaptive
+# type: scalar
+1.7891750895339771
+
+
+# name: posBase
+# type: scalar
+1.5285631736087071
+
+
+# name: posAdaptive
+# type: scalar
+1.52832966757864
+
+
+# name: cardBase
+# type: scalar
+0.18754999999999999
+
+
+# name: cardAdaptive
+# type: scalar
+0.18767499999999998
+
+
+
+
+# name: local
+# type: scalar struct
+# ndims: 2
+ 1 1
+# length: 4
+# name: eOspaBase
+# type: matrix
+# rows: 1
+# columns: 8
+ 2.2847711904292716 2.2930537516935101 2.2967663282684456 2.4127749507340472 2.3735830657469568 2.320268537806768 2.3645708017680884 2.301455834154277
+
+
+# name: eOspaAdaptive
+# type: matrix
+# rows: 1
+# columns: 8
+ 2.2849672199060849 2.2931731059073992 2.2964122594563152 2.4125685002877555 2.3722324490671274 2.3212202513071323 2.3671684502792192 2.3016839274949557
+
+
+# name: rmseBase
+# type: matrix
+# rows: 1
+# columns: 8
+ 1.5563128075700043 1.5651032277191421 1.5666670801995972 1.6338704801491104 1.6311067148446869 1.6140463596652177 1.6277927543128019 1.6137594235304646
+
+
+# name: rmseAdaptive
+# type: matrix
+# rows: 1
+# columns: 8
+ 1.5562491489347263 1.5651991049852692 1.5665193432209821 1.6335666635420723 1.6308456164535103 1.6141837008223479 1.6279634283039375 1.6136971604738681
+
+
+
+
+# name: delta
+# type: scalar struct
+# ndims: 2
+ 1 1
+# length: 5
+# name: ospa
+# type: scalar
+3.081278431338319e-05
+
+
+# name: pos
+# type: scalar
+-0.0002335060300671099
+
+
+# name: card
+# type: scalar
+0.00012499999999998623
+
+
+# name: localEospa
+# type: scalar
+0.00027271288807817484
+
+
+# name: localRmse
+# type: scalar
+-5.4335156788987149e-05
+
+
+
+
+# name: baseOverrides
+# type: scalar struct
+# ndims: 2
+ 1 1
+# length: 7
+# name: useAssociationAmbiguity
+# type: bool
+0
+
+
+# name: useNIS
+# type: bool
+0
+
+
+# name: useHistory
+# type: bool
+0
+
+
+# name: existenceConfidenceMinScore
+# type: scalar
+0.84999999999999998
+
+
+# name: existenceConfidencePower
+# type: scalar
+2
+
+
+# name: associationAmbiguityMinScore
+# type: scalar
+0.84999999999999998
+
+
+# name: associationAmbiguityPower
+# type: scalar
+1
+
+
+
+
+# name: experimentOverrides
+# type: scalar struct
+# ndims: 2
+ 1 1
+# length: 7
+# name: useAssociationAmbiguity
+# type: bool
+1
+
+
+# name: useNIS
+# type: bool
+0
+
+
+# name: useHistory
+# type: bool
+0
+
+
+# name: existenceConfidenceMinScore
+# type: scalar
+0.84999999999999998
+
+
+# name: existenceConfidencePower
+# type: scalar
+2
+
+
+# name: associationAmbiguityMinScore
+# type: scalar
+0.84999999999999998
+
+
+# name: associationAmbiguityPower
+# type: scalar
+1
+
+
+
+
+
+

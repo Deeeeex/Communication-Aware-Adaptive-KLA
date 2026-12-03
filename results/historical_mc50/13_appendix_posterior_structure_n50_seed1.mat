@@ -1,0 +1,143 @@
+# Created by Octave 11.1.0, Sat May 30 13:33:06 2026 CST
+# name: reportPath
+# type: sq_string
+# elements: 1
+# length: 104
+/Users/dex/Desktop/Code/MULTISENSOR-LMB-FILTERS/RUN/GA/GA_POSTERIOR_STRUCTURE_COMPARE_20260530_133306.md
+
+
+# name: summary
+# type: scalar struct
+# ndims: 2
+ 1 1
+# length: 5
+# name: consensus
+# type: scalar struct
+# ndims: 2
+ 1 1
+# length: 6
+# name: ospaBase
+# type: scalar
+1.7912394821462001
+
+
+# name: ospaAdaptive
+# type: scalar
+1.7912394821462001
+
+
+# name: posBase
+# type: scalar
+1.5341189201891643
+
+
+# name: posAdaptive
+# type: scalar
+1.5341189201891643
+
+
+# name: cardBase
+# type: scalar
+0.18787500000000001
+
+
+# name: cardAdaptive
+# type: scalar
+0.18787500000000001
+
+
+
+
+# name: local
+# type: scalar struct
+# ndims: 2
+ 1 1
+# length: 4
+# name: eOspaBase
+# type: matrix
+# rows: 1
+# columns: 8
+ 2.2851945748519209 2.2991745256931599 2.2994228560319367 2.4137831357802728 2.3724983569423106 2.322120244304811 2.3670623955474186 2.3015145264259327
+
+
+# name: eOspaAdaptive
+# type: matrix
+# rows: 1
+# columns: 8
+ 2.2851945748519209 2.2991745256931599 2.2994228560319367 2.4137831357802728 2.3724983569423106 2.322120244304811 2.3670623955474186 2.3015145264259327
+
+
+# name: rmseBase
+# type: matrix
+# rows: 1
+# columns: 8
+ 1.556425753679868 1.5650132494022246 1.5667608447439922 1.634597049941646 1.6319039126510995 1.6149595626774231 1.6279832989499892 1.6133612438907554
+
+
+# name: rmseAdaptive
+# type: matrix
+# rows: 1
+# columns: 8
+ 1.556425753679868 1.5650132494022246 1.5667608447439922 1.634597049941646 1.6319039126510995 1.6149595626774231 1.6279832989499892 1.6133612438907554
+
+
+
+
+# name: delta
+# type: scalar struct
+# ndims: 2
+ 1 1
+# length: 5
+# name: ospa
+# type: scalar
+0
+
+
+# name: pos
+# type: scalar
+0
+
+
+# name: card
+# type: scalar
+0
+
+
+# name: localEospa
+# type: scalar
+0
+
+
+# name: localRmse
+# type: scalar
+0
+
+
+
+
+# name: baseOverrides
+# type: scalar struct
+# ndims: 2
+ 1 1
+# length: 1
+# name: usePosteriorStructureConsistency
+# type: bool
+0
+
+
+
+
+# name: experimentOverrides
+# type: scalar struct
+# ndims: 2
+ 1 1
+# length: 1
+# name: usePosteriorStructureConsistency
+# type: bool
+1
+
+
+
+
+
+

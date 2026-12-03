@@ -1,12 +1,25 @@
 # matlab
 *.asv
 *.mat
+!/results/**/*.mat
 *.fig
 octave-workspace
 
 # generated experiment outputs
 outputs/
+/runs/
+/delivery/
+# Local-only advisor materials and manuscript-specific checks.
+/manuscripts/
+/verify_handoff.py
+/docs/V5_HANDOFF_CHECKS_CN.md
+*.pdf
+*.tex
+*.bib
+*.zip
 RUN/**/*.md
+!/RUN/GA/Del_GA_TIERED_LINK_ABLATION_N50_SEED1_20260528_092545.md
+!/RUN/GA/GA_TIERED_LINK_ABLATION_N50_SEED1_20260528_001743.md
 RUN/**/*.csv
 RUN/**/*.gif
 RUN/**/*.png

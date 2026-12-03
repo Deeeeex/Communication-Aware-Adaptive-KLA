@@ -1,5 +1,5 @@
 function [reportPath, summary] = runMultisensorFilters_formation_4plus4_TieredLinkAblation( ...
-    numberOfTrials, baseSeed, useFixedSeed, commConfigOverrides, writeReport, finalArmMode, adaptiveFusionOverrides, armSelection)
+    numberOfTrials, baseSeed, useFixedSeed, commConfigOverrides, writeReport, finalArmMode, adaptiveFusionOverrides, armSelection, researchOptions)
 % RUNMULTISENSORFILTERS_FORMATION_4PLUS4_TIEREDLINKABLATION
 % Ablation under tiered packet-drop configuration.
 %
@@ -12,8 +12,7 @@ function [reportPath, summary] = runMultisensorFilters_formation_4plus4_TieredLi
 %   2. generateMultisensorModel 生成滤波模型；
 %   3. generateMultisensorGroundTruth 生成 truth、measurements 和 sensor trajectories；
 %   4. applyCommunicationModel 注入 tiered packet-drop，得到 delivered measurements；
-%   5. buildArms 根据 finalArmMode 构造 Fixed / PD / FID-FIA / Balanced /
-%      Cardinality-critical 等 paper-facing arms；
+%   5. buildArms 根据 finalArmMode 构造 Fixed / FID-FIA / Balanced / Cardinality-critical 等 arm；
 %   6. 每个 arm 调 runDistributedLmbFilter；
 %   7. runDistributedLmbFilter 为每个 sensor 构造 local neighbor model；
 %   8. runParallelUpdateLmbFilter 在每个时刻调用 computeAdaptiveFusionWeights；
@@ -35,7 +34,7 @@ addpath(projectRoot);
 setPath;
 
 if nargin < 1 || isempty(numberOfTrials)
-    numberOfTrials = 50;
+    numberOfTrials = 1;
 end
 if nargin < 2 || isempty(baseSeed)
     baseSeed = 1;
@@ -50,7 +49,7 @@ if nargin < 5 || isempty(writeReport)
     writeReport = true;
 end
 if nargin < 6 || isempty(finalArmMode)
-    finalArmMode = 'fidFiaExistenceRefinement';
+    finalArmMode = 'robustNIS';
 end
 if nargin < 7 || isempty(adaptiveFusionOverrides)
     adaptiveFusionOverrides = struct();
@@ -58,14 +57,20 @@ end
 if nargin < 8
     armSelection = [];
 end
+% Optional research-only entry point. Legacy eight-argument calls retain
+% their original defaults; explicit overrides are applied AFTER buildArms.
+if nargin < 9
+    researchOptions = struct();
+end
 
 reportPath = '';
 summary = struct();
 
 %% 1. 实验固定骨架：传感器数量、通信半径、融合拓扑和基础动态权重配置
 % 这里定义的是“所有 arm 共享”的默认设置。后面的 buildArms 会复制这份
-% baseAdaptiveFusionConfig，再按 arm 覆盖局部字段。少量历史字段保留为
-% adaptiveFusion 结构兼容项；clean 版 GA 入口只暴露论文正文使用的 arms。
+% baseAdaptiveFusionConfig，再按 arm 覆盖局部字段。注意：脚本里仍保留
+% 一些历史次线字段（如 freshness/NIS/history）用于旧报告兼容；当前
+% computeAdaptiveFusionWeights 主线已经不再消费这些次线字段。
 staggeredBirths = true;
 leaderSensor = 8;
 sensorCommRange = 150;
@@ -119,6 +124,15 @@ baseAdaptiveFusionConfig = struct( ...
     'fiTraceUseDetectionProbability', false, ...
     'fiTraceUseClutterPenalty', false, ...
     'pdWeightPower', 1.0, ...
+    'zhengSpatialPrecisionPower', 1.0, ...
+    'zhengExistenceMarginPower', 1.0, ...
+    'zhengExistenceMinScore', 0.05, ...
+    'gaoDistanceScale', 2.0, ...
+    'gaoMinCredibility', 0.05, ...
+    'gaoSpatialDistancePower', 1.0, ...
+    'gaoExistenceDistancePower', 1.0, ...
+    'gaoHardReject', false, ...
+    'gaoHardRejectThreshold', 8.0, ...
     'useHistory', false, ...
     'historyEmaAlpha', 0.8, ...
     'historyScale', 2.0, ...
@@ -179,14 +193,21 @@ targetFormationConfig.targetBirthStates = buildTargetBirthStates();
 targetFormationConfig.targetFormationCount = size(targetFormationConfig.targetBirthStates, 2);
 
 %% 3. Arm 构造：把一个 finalArmMode 展开成一组可比较方法
-% 默认 paper 主线使用 finalArmMode='fidFiaExistenceRefinement'，
-% 对应 Fixed Metropolis -> PD-weighted GA -> FID-FIA-weighted GA ->
-% Balanced mode -> Cardinality-critical mode。
+% 最终 paper 主线通常使用 finalArmMode='fidFiaExistenceRefinement'，
+% 对应 Fixed -> FID-FIA baseline -> Balanced -> Cardinality-critical。
 % armSelection 只是调试入口，可临时只跑某几个 arm，不改变默认实验定义。
 arms = buildArms(baseAdaptiveFusionConfig, finalArmMode);
 arms = selectArms(arms, armSelection);
+[arms, researchOptions] = round2ApplyResearchOptions(arms, researchOptions);
 armNames = {arms.name};
 numArms = numel(arms);
+if researchOptions.dryRun
+    summary.arms = arms;
+    summary.armNames = armNames;
+    summary.commConfig = commConfig;
+    return;
+end
+inputFingerprints = cell(1, numberOfTrials);
 
 %% 4. 预分配结果容器：local metrics、network disagreement 和 runtime
 % local metrics 是每个 sensor 相对 ground truth 的 tracking 质量；
@@ -196,14 +217,15 @@ hOspa = zeros(numberOfTrials, numberOfSensors, numArms);
 rmse = zeros(numberOfTrials, numberOfSensors, numArms);
 cardErr = zeros(numberOfTrials, numberOfSensors, numArms);
 consOspa = zeros(numberOfTrials, numArms);
+consGospa = zeros(numberOfTrials, numArms);
 consPos = zeros(numberOfTrials, numArms);
 consCard = zeros(numberOfTrials, numArms);
 consOspaSeries = [];
+consGospaSeries = [];
 consPosSeries = [];
 consCardSeries = [];
 filterRuntimeSeconds = zeros(numberOfTrials, numArms);
 pDropBySensorTrials = zeros(numberOfTrials, numberOfSensors);
-samplingStats = struct();
 
 %% 5. Trial 主循环：每个 trial 生成一次共享场景，再让所有 arm 在同一场景上配对比较
 for trial = 1:numberOfTrials
@@ -232,6 +254,24 @@ for trial = 1:numberOfTrials
     [measurementsDelivered, commStats] = applyCommunicationModel(measurementsForComm, model, commConfig);
     commStats = attachSamplingStats(commStats, samplingStats);
     pDropBySensorTrials(trial, :) = reshape(commStats.pDropBySensor, 1, []);
+    if researchOptions.captureInputFingerprint || researchOptions.inputOnly
+        % Hash actual truth, delivered measurements, trajectories and link
+        % realization, not merely the seed. JSON contains no function handles.
+        payload = struct('truth', groundTruthRfs, ...
+            'measurements', {measurementsDelivered}, ...
+            'trajectories', {sensorTrajectories}, 'communication', commStats);
+        inputFingerprints{trial} = round2Digest(jsonencode(payload));
+    end
+    if researchOptions.inputOnly
+        assert(numberOfTrials == 1, 'inputOnly requires exactly one trial.');
+        summary.arms = arms;
+        summary.armNames = armNames;
+        summary.commConfig = commConfig;
+        summary.trialSeeds = computeTrialSeeds(numberOfTrials, baseSeed, useFixedSeed);
+        summary.inputFingerprints = inputFingerprints;
+        summary.pDropBySensorTrials = pDropBySensorTrials;
+        return;
+    end
 
     % 5.3 Arm 循环：每个 arm 只替换 adaptiveFusion 配置，其余场景输入保持相同。
     for armIdx = 1:numArms
@@ -263,17 +303,20 @@ for trial = 1:numberOfTrials
         % 5.5 Network disagreement metrics：比较 sensor 之间输出是否一致。
         % paper 主表里的 OSPA consensus error / matched localization disagreement /
         % cardinality dispersion 就来自这里的 consOspa / consPos / consCard。
-        [posArm, cardArm, ospaArm] = computeConsensusMetrics(stateEstimatesBySensor, armModel);
+        [posArm, cardArm, ospaArm, gospaArm] = computeConsensusMetrics(stateEstimatesBySensor, armModel);
         consOspa(trial, armIdx) = mean(ospaArm);
+        consGospa(trial, armIdx) = mean(gospaArm);
         consPos(trial, armIdx) = mean(posArm, 'omitnan');
         consCard(trial, armIdx) = mean(cardArm);
         if isempty(consOspaSeries)
             simLength = numel(ospaArm);
             consOspaSeries = zeros(numberOfTrials, simLength, numArms);
+            consGospaSeries = zeros(numberOfTrials, simLength, numArms);
             consPosSeries = NaN(numberOfTrials, simLength, numArms);
             consCardSeries = zeros(numberOfTrials, simLength, numArms);
         end
         consOspaSeries(trial, :, armIdx) = reshape(ospaArm, 1, []);
+        consGospaSeries(trial, :, armIdx) = reshape(gospaArm, 1, []);
         consPosSeries(trial, :, armIdx) = reshape(posArm, 1, []);
         consCardSeries(trial, :, armIdx) = reshape(cardArm, 1, []);
     end
@@ -287,17 +330,19 @@ fprintf('Tier levels=%s, counts=%s\n', mat2str(commConfig.pDropLevels, 3), mat2s
 fprintf('pDropBySensor=%s\n', mat2str(mean(pDropBySensorTrials, 1), 4));
 fprintf('=====================================\n');
 for armIdx = 1:numArms
-    fprintf('%s: OSPA %.6f, RMSE %.6f, Card %.6f, Runtime %.3f s\n', arms(armIdx).name, ...
-        mean(consOspa(:, armIdx)), mean(consPos(:, armIdx), 'omitnan'), ...
+    fprintf('%s: OSPA %.6f, GOSPA %.6f, Localization %.6f, Card %.6f, Runtime %.3f s\n', arms(armIdx).name, ...
+        mean(consOspa(:, armIdx)), mean(consGospa(:, armIdx)), mean(consPos(:, armIdx), 'omitnan'), ...
         mean(consCard(:, armIdx)), mean(filterRuntimeSeconds(:, armIdx)));
 end
 
 %% 7. summary 结构：给脚本调用方/批处理脚本复用，不必解析 markdown 报告
 summary.armNames = armNames;
 summary.consensus.ospa = mean(consOspa, 1);
+summary.consensus.gospa = mean(consGospa, 1);
 summary.consensus.pos = mean(consPos, 1, 'omitnan');
 summary.consensus.card = mean(consCard, 1);
 summary.consensusTrials.ospa = consOspa;
+summary.consensusTrials.gospa = consGospa;
 summary.consensusTrials.pos = consPos;
 summary.consensusTrials.card = consCard;
 summary.local.eOspa = squeeze(mean(eOspa, 1));
@@ -321,6 +366,7 @@ summary.trialSeeds = computeTrialSeeds(numberOfTrials, baseSeed, useFixedSeed);
 if ~isempty(consOspaSeries)
     summary.consensusSeries.time = (1:size(consOspaSeries, 2))';
     summary.consensusSeries.ospa = squeeze(mean(consOspaSeries, 1));
+    summary.consensusSeries.gospa = squeeze(mean(consGospaSeries, 1));
     summary.consensusSeries.pos = squeeze(mean(consPosSeries, 1, 'omitnan'));
     summary.consensusSeries.card = squeeze(mean(consCardSeries, 1));
     summary.consensusSeries.armNames = armNames;
@@ -330,6 +376,9 @@ summary.meanPDropBySensor = mean(pDropBySensorTrials, 1);
 summary.commConfig = commConfig;
 summary.samplingStats = samplingStats;
 summary.arms = arms;
+if researchOptions.captureInputFingerprint
+    summary.inputFingerprints = inputFingerprints;
+end
 
 %% 8. 可选报告写出：把配置、trial 级结果、统计量、runtime 和 local metrics 写成 markdown
 if writeReport
@@ -338,12 +387,20 @@ if writeReport
         mkdir(reportDir);
     end
     timestamp = datestr(now, 'yyyymmdd_HHMMSS');
-    reportName = sprintf('GA_TIERED_LINK_ABLATION_N%d_SEED%d_%s.md', ...
-        numberOfTrials, baseSeed, timestamp);
+    reportPrefix = '';
+    if any(strcmpi(finalArmMode, {'freshness', 'fresh', 'ctfidecay', 'ct_fi_decay', ...
+            'informationdecay', 'information_decay', 'multiratectfi', ...
+            'multi_rate_ct_fi', 'fiweightedga', 'fi_weighted_ga', ...
+            'fitracega', 'fi_trace_ga', 'cardinality', 'cardinalityconsensus', ...
+            'cardinality_consensus'}))
+        reportPrefix = 'Del_';
+    end
+    reportName = sprintf('%sGA_TIERED_LINK_ABLATION_N%d_SEED%d_%s.md', ...
+        reportPrefix, numberOfTrials, baseSeed, timestamp);
     reportPath = fullfile(reportDir, reportName);
     writeAblationReport(reportPath, numberOfTrials, baseSeed, useFixedSeed, ...
         sensorCommRange, fusionWeighting, leaderSensor, commConfig, pDropBySensorTrials, ...
-        arms, consOspa, consPos, consCard, eOspa, hOspa, rmse, cardErr, ...
+        arms, consOspa, consGospa, consPos, consCard, eOspa, hOspa, rmse, cardErr, ...
         filterRuntimeSeconds, targetFormationConfig.targetFormationLifeSpan, finalArmMode);
     fprintf('Report written: %s\n', reportPath);
 end
@@ -380,7 +437,7 @@ for i = 1:numel(requested)
     for armIdx = 1:numel(arms)
         if strcmpi(query, 'final') && armIdx == numel(arms)
             matched(armIdx) = true;
-        elseif contains(lower(arms(armIdx).name), query)
+        elseif ~isempty(strfind(lower(arms(armIdx).name), query))
             matched(armIdx) = true;
         end
     end
@@ -401,22 +458,21 @@ function arms = buildArms(baseAdaptiveFusionConfig, finalArmMode)
 % 当前 paper 主线：
 %   finalArmMode='fidFiaExistenceRefinement'
 %   -> Fixed Metropolis
-%   -> PD-weighted GA
-%   -> FID-FIA-weighted GA
-%   -> Balanced mode
-%   -> Cardinality-critical mode
+%   -> Cao-Zhao FID-FIA baseline
+%   -> Balanced mode (+structure-aware decoupled KLA)
+%   -> Cardinality-critical mode (+FID-FIA existence refinement)
 arms = repmat(struct('name', '', 'adaptiveFusion', struct()), 1, 5);
 
-% 默认 fallback 是因子消融骨架：fixed -> covariance -> link quality。
-% 当前主线 finalArmMode='fidFiaExistenceRefinement' 会直接改成
-% 5-arm paper-facing 顺序。
+% 默认前三个 arm 是旧消融骨架：fixed -> covariance -> link quality。
+% 某些 finalArmMode 会在 switch 里重写整组 arms，例如当前主线的
+% fidFiaExistenceRefinement 直接改成 4-arm paper-facing 顺序。
 cfg = baseAdaptiveFusionConfig;
 cfg.enabled = false;
 cfg.useDecoupledKla = false;
 cfg.useCovariance = false;
 cfg.useLinkQuality = false;
 cfg.useNIS = false;
-arms(1).name = 'Fixed Metropolis';
+arms(1).name = 'fixed weights';
 arms(1).adaptiveFusion = cfg;
 
 cfg = baseAdaptiveFusionConfig;
@@ -441,13 +497,12 @@ switch lower(finalArmMode)
     case {'fidfiaexistencerefinement', 'fid_fia_existence_refinement', ...
             'fid-fia-existence-refinement', 'caozhaoexistencerefinement', ...
             'cao_zhao_existence_refinement'}
-        % Paper 主表 arm 顺序。
-        % 1. Fixed Metropolis：关闭 adaptiveFusion，保留 Metropolis 拓扑权重。
-        % 2. PD-weighted GA：检测概率式可靠性 direct baseline。
-        % 3. FID-FIA-weighted GA：整个 posterior 用 scalar FID-FIA 权重融合。
-        % 4. Balanced mode：三因子 backbone + decoupled KLA + structure prior。
-        % 5. Cardinality-critical：在 Balanced 基础上，只给 existence 分支加 FID-FIA。
-        arms = repmat(struct('name', '', 'adaptiveFusion', struct()), 1, 5);
+        % Paper 主实验 arm 顺序。
+        % 1. fixed weights：关闭 adaptiveFusion，保留 Metropolis 拓扑权重。
+        % 2. FID-FIA baseline：整个 posterior 用 scalar FID-FIA 权重融合。
+        % 3. Balanced：三因子 backbone + decoupled KLA + structure prior。
+        % 4. Cardinality-critical：在 Balanced 基础上，只给 existence 分支加 FID-FIA。
+        arms = repmat(struct('name', '', 'adaptiveFusion', struct()), 1, 4);
 
         cfg = baseAdaptiveFusionConfig;
         cfg.enabled = false;
@@ -457,23 +512,8 @@ switch lower(finalArmMode)
         cfg.useLinkQuality = false;
         cfg.useNIS = false;
         cfg.useFidFiaExistence = false;
-        arms(1).name = 'Fixed Metropolis';
+        arms(1).name = 'fixed weights';
         arms(1).adaptiveFusion = cfg;
-
-        cfg = baseAdaptiveFusionConfig;
-        cfg.enabled = true;
-        cfg.method = 'pdWeightedGa';
-        cfg.useDecoupledKla = false;
-        cfg.useStructureAwareKla = false;
-        cfg.useCovariance = false;
-        cfg.useLinkQuality = false;
-        cfg.useExistenceConfidence = false;
-        cfg.useFreshness = false;
-        cfg.useHistory = false;
-        cfg.useNIS = false;
-        cfg.useFidFiaExistence = false;
-        arms(2).name = 'PD-weighted GA';
-        arms(2).adaptiveFusion = cfg;
 
         cfg = baseAdaptiveFusionConfig;
         cfg.enabled = true;
@@ -493,8 +533,8 @@ switch lower(finalArmMode)
         cfg.fidFiaExistencePower = 1.0;
         cfg.fidFiaQuadraturePoints = 3;
         cfg.fidFiaUseDetectionProbability = true;
-        arms(3).name = 'FID-FIA-weighted GA';
-        arms(3).adaptiveFusion = cfg;
+        arms(2).name = 'Cao-Zhao FID-FIA baseline';
+        arms(2).adaptiveFusion = cfg;
 
         cfg = baseAdaptiveFusionConfig;
         cfg.enabled = true;
@@ -530,8 +570,8 @@ switch lower(finalArmMode)
         if cfg.structureReliabilityPower <= 0
             cfg.structureReliabilityPower = 0.30;
         end
-        arms(4).name = 'Balanced mode';
-        arms(4).adaptiveFusion = cfg;
+        arms(3).name = '+structure-aware decoupled KLA';
+        arms(3).adaptiveFusion = cfg;
 
         % Cardinality-critical 的关键不是“替换 Balanced”，而是在 Balanced 的
         % existence branch 上叠加 FID-FIA。这里把 FID-FIA score floor 和
@@ -542,9 +582,16 @@ switch lower(finalArmMode)
         cfg.fidFiaExistenceMinScore = 0.0;
         cfg.existenceEmaAlpha = 0.0;
         cfg.existenceMinWeight = 0.0;
-        arms(5).name = 'Cardinality-critical mode';
-        arms(5).adaptiveFusion = cfg;
-    case {'factorablation', 'factor_ablation'}
+        arms(4).name = '+FID-FIA existence refinement';
+        arms(4).adaptiveFusion = cfg;
+    case {'reviewerbaselines', 'reviewer_baselines', ...
+            'externalbaselines', 'external_baselines', ...
+            'zhenggao', 'zheng_gao'}
+        % Reviewer-requested comparison set.  The two literature rows are
+        % explicitly adaptations, not claims of exact source-code
+        % reproduction: Zheng et al. provide weighted RFS/GM-PHD
+        % realizations, whereas Gao et al. study attack-resilient LMB fusion.
+        % Both are mapped onto this paper's one-round GA-LMB protocol.
         arms = repmat(struct('name', '', 'adaptiveFusion', struct()), 1, 5);
 
         cfg = baseAdaptiveFusionConfig;
@@ -554,34 +601,112 @@ switch lower(finalArmMode)
         cfg.useCovariance = false;
         cfg.useLinkQuality = false;
         cfg.useNIS = false;
-        arms(1).name = 'Fixed Metropolis';
+        cfg.useFidFiaExistence = false;
+        arms(1).name = 'fixed weights';
         arms(1).adaptiveFusion = cfg;
 
         cfg = baseAdaptiveFusionConfig;
         cfg.enabled = true;
+        cfg.method = 'zhengStyleLmb';
+        cfg.useDecoupledKla = false;
+        cfg.useStructureAwareKla = false;
+        cfg.useCovariance = false;
+        cfg.useLinkQuality = false;
+        cfg.useExistenceConfidence = false;
+        cfg.useFidFiaExistence = false;
+        cfg.useNIS = false;
+        arms(2).name = 'Zheng-style subdensity GA-LMB adaptation';
+        arms(2).adaptiveFusion = cfg;
+
+        cfg = baseAdaptiveFusionConfig;
+        cfg.enabled = true;
+        cfg.method = 'gaoStyleResilient';
+        cfg.useDecoupledKla = false;
+        cfg.useStructureAwareKla = false;
+        cfg.useCovariance = false;
+        cfg.useLinkQuality = false;
+        cfg.useExistenceConfidence = false;
+        cfg.useFidFiaExistence = false;
+        cfg.useNIS = false;
+        cfg.gaoHardReject = false;
+        arms(3).name = 'Gao-style local-trust GA-LMB adaptation';
+        arms(3).adaptiveFusion = cfg;
+
+        cfg = baseAdaptiveFusionConfig;
+        cfg.enabled = true;
+        cfg.method = 'factorized';
+        cfg.useCovariance = true;
+        cfg.useLinkQuality = true;
+        cfg.useExistenceConfidence = true;
+        cfg.useDecoupledKla = true;
+        cfg.useStructureAwareKla = true;
+        cfg.usePosteriorStructureConsistency = false;
+        cfg.useFidFiaExistence = false;
+        if abs(cfg.existenceConfidenceMinScore - 0.6) < 1e-9
+            cfg.existenceConfidenceMinScore = 0.85;
+        end
+        if abs(cfg.existenceConfidencePower - 1.0) < 1e-9
+            cfg.existenceConfidencePower = 2.0;
+        end
+        if abs(cfg.spatialDecouplingStrength - 1.0) < 1e-9
+            cfg.spatialDecouplingStrength = 0.5;
+        end
+        if abs(cfg.existenceDecouplingStrength - 1.0) < 1e-9
+            cfg.existenceDecouplingStrength = 0.15;
+        end
+        if cfg.spatialStructureStrength <= 0
+            cfg.spatialStructureStrength = 0.45;
+        end
+        if cfg.existenceStructureStrength <= 0
+            cfg.existenceStructureStrength = 0.08;
+        end
+        if cfg.structureReliabilityPower <= 0
+            cfg.structureReliabilityPower = 0.30;
+        end
+        arms(4).name = '+structure-aware decoupled KLA';
+        arms(4).adaptiveFusion = cfg;
+
+        cfg.useFidFiaExistence = true;
+        cfg.fidFiaExistenceStrength = 4.0;
+        cfg.fidFiaExistenceMinScore = 0.0;
+        cfg.existenceEmaAlpha = 0.0;
+        cfg.existenceMinWeight = 0.0;
+        arms(5).name = '+FID-FIA existence refinement';
+        arms(5).adaptiveFusion = cfg;
+    case {'fidfia', 'fid_fia', 'fidfiabaseline', 'fid_fia_baseline', ...
+            'fisherfia', 'fisher_fia', 'informationgeometry', ...
+            'information_geometry', 'caozhao', 'cao_zhao'}
+        arms = repmat(struct('name', '', 'adaptiveFusion', struct()), 1, 3);
+
+        cfg = baseAdaptiveFusionConfig;
+        cfg.enabled = false;
         cfg.method = 'factorized';
         cfg.useDecoupledKla = false;
-        cfg.useCovariance = true;
+        cfg.useCovariance = false;
+        cfg.useLinkQuality = false;
+        cfg.useNIS = false;
+        arms(1).name = 'fixed weights';
+        arms(1).adaptiveFusion = cfg;
+
+        cfg = baseAdaptiveFusionConfig;
+        cfg.enabled = true;
+        cfg.method = 'fidFia';
+        cfg.useDecoupledKla = false;
+        cfg.useStructureAwareKla = false;
+        cfg.useCovariance = false;
         cfg.useLinkQuality = false;
         cfg.useExistenceConfidence = false;
         cfg.useFreshness = false;
         cfg.useHistory = false;
         cfg.useNIS = false;
-        arms(2).name = 'Covariance-only adaptive';
+        cfg.fidFiaUseEma = false;
+        cfg.fidFiaMinWeight = 0.0;
+        cfg.fidFiaUseExistenceWeight = true;
+        cfg.fidFiaExistencePower = 1.0;
+        cfg.fidFiaQuadraturePoints = 3;
+        cfg.fidFiaUseDetectionProbability = true;
+        arms(2).name = 'Cao-Zhao FID-FIA baseline';
         arms(2).adaptiveFusion = cfg;
-
-        cfg = baseAdaptiveFusionConfig;
-        cfg.enabled = true;
-        cfg.method = 'factorized';
-        cfg.useDecoupledKla = false;
-        cfg.useCovariance = true;
-        cfg.useLinkQuality = true;
-        cfg.useExistenceConfidence = false;
-        cfg.useFreshness = false;
-        cfg.useHistory = false;
-        cfg.useNIS = false;
-        arms(3).name = 'Covariance-link adaptive';
-        arms(3).adaptiveFusion = cfg;
 
         cfg = baseAdaptiveFusionConfig;
         cfg.enabled = true;
@@ -616,24 +741,210 @@ switch lower(finalArmMode)
         if cfg.structureReliabilityPower <= 0
             cfg.structureReliabilityPower = 0.30;
         end
-        arms(4).name = 'Balanced mode';
+        arms(3).name = '+structure-aware decoupled KLA';
+        arms(3).adaptiveFusion = cfg;
+    case {'freshness', 'fresh'}
+        % 历史次线入口：当前 computeAdaptiveFusionWeights 主线已不再消费
+        % freshness 分数。保留这个分支主要是为了旧报告/历史脚本可读。
+        cfg = baseAdaptiveFusionConfig;
+        cfg.enabled = true;
+        cfg.useDecoupledKla = false;
+        cfg.useCovariance = true;
+        cfg.useLinkQuality = true;
+        cfg.useFreshness = false;
+        cfg.useNIS = false;
+        cfg.useFreshness = true;
+        arms(4).name = '+freshness';
+        arms(4).adaptiveFusion = cfg;
+        arms = arms(1:4);
+    case {'ctfidecay', 'ct_fi_decay', 'informationdecay', 'information_decay', ...
+            'multiratectfi', 'multi_rate_ct_fi'}
+        % 历史多速率/信息衰减入口。当前动态权重核心已清理 CT-FI decay，
+        % 不再把它作为 paper 主线动态权重因子。
+        cfg = baseAdaptiveFusionConfig;
+        cfg.enabled = true;
+        cfg.useDecoupledKla = false;
+        cfg.useCovariance = true;
+        cfg.useLinkQuality = true;
+        cfg.useFreshness = true;
+        cfg.useCtFiDecay = false;
+        cfg.useNIS = false;
+        arms(4).name = '+freshness';
         arms(4).adaptiveFusion = cfg;
 
-        cfg.useFidFiaExistence = true;
-        cfg.fidFiaExistenceStrength = 4.0;
-        cfg.fidFiaExistenceMinScore = 0.0;
-        cfg.existenceEmaAlpha = 0.0;
-        cfg.existenceMinWeight = 0.0;
-        arms(5).name = 'Cardinality-critical mode';
+        cfg = baseAdaptiveFusionConfig;
+        cfg.enabled = true;
+        cfg.useDecoupledKla = false;
+        cfg.useCovariance = true;
+        cfg.useLinkQuality = true;
+        cfg.useFreshness = false;
+        cfg.useCtFiDecay = true;
+        cfg.useNIS = false;
+        arms(5).name = '+CT-FI information decay';
+        arms(5).adaptiveFusion = cfg;
+    case {'fiweightedga', 'fi_weighted_ga', 'fitracega', 'fi_trace_ga', ...
+            'fisherweightedga', 'fisher_weighted_ga'}
+        arms = repmat(struct('name', '', 'adaptiveFusion', struct()), 1, 4);
+
+        cfg = baseAdaptiveFusionConfig;
+        cfg.enabled = false;
+        cfg.method = 'factorized';
+        cfg.useDecoupledKla = false;
+        cfg.useCovariance = false;
+        cfg.useLinkQuality = false;
+        cfg.useFreshness = false;
+        cfg.useNIS = false;
+        arms(1).name = 'fixed weights';
+        arms(1).adaptiveFusion = cfg;
+
+        cfg = baseAdaptiveFusionConfig;
+        cfg.enabled = true;
+        cfg.method = 'pdWeightedGa';
+        cfg.useDecoupledKla = false;
+        cfg.useCovariance = false;
+        cfg.useLinkQuality = false;
+        cfg.useFreshness = false;
+        cfg.useNIS = false;
+        arms(2).name = 'PD-weighted GA';
+        arms(2).adaptiveFusion = cfg;
+
+        cfg = baseAdaptiveFusionConfig;
+        cfg.enabled = true;
+        cfg.method = 'fiTraceGa';
+        cfg.useDecoupledKla = false;
+        cfg.useCovariance = false;
+        cfg.useLinkQuality = false;
+        cfg.useFreshness = false;
+        cfg.useNIS = false;
+        arms(3).name = 'FI-weighted GA';
+        arms(3).adaptiveFusion = cfg;
+
+        cfg = baseAdaptiveFusionConfig;
+        cfg.enabled = true;
+        cfg.method = 'factorized';
+        cfg.useDecoupledKla = false;
+        cfg.useCovariance = true;
+        cfg.useLinkQuality = true;
+        cfg.useFreshness = false;
+        cfg.useNIS = false;
+        arms(4).name = '+link quality';
+        arms(4).adaptiveFusion = cfg;
+    case {'cardinality', 'cardinalityconsensus', 'cardinality_consensus'}
+        % 历史 cardinality-consensus 尝试。当前核心函数已不再消费该分数。
+        cfg = baseAdaptiveFusionConfig;
+        cfg.enabled = true;
+        cfg.useDecoupledKla = false;
+        cfg.useCovariance = true;
+        cfg.useLinkQuality = true;
+        cfg.useFreshness = false;
+        cfg.useNIS = false;
+        cfg.useCardinalityConsensus = true;
+        arms(4).name = '+cardinality consensus';
+        arms(4).adaptiveFusion = cfg;
+        arms = arms(1:4);
+    case {'existence', 'existenceconfidence', 'existence_confidence'}
+        cfg = baseAdaptiveFusionConfig;
+        cfg.enabled = true;
+        cfg.useDecoupledKla = false;
+        cfg.useCovariance = true;
+        cfg.useLinkQuality = true;
+        cfg.useFreshness = false;
+        cfg.useNIS = false;
+        cfg.useExistenceConfidence = true;
+        arms(4).name = '+existence confidence';
+        arms(4).adaptiveFusion = cfg;
+        arms = arms(1:4);
+    case {'decoupled', 'decoupledkla', 'decoupled_kla'}
+        cfg = baseAdaptiveFusionConfig;
+        cfg.enabled = true;
+        cfg.useDecoupledKla = false;
+        cfg.useCovariance = true;
+        cfg.useLinkQuality = true;
+        cfg.useFreshness = false;
+        cfg.useNIS = false;
+        cfg.useExistenceConfidence = true;
+        arms(4).name = '+existence confidence';
+        arms(4).adaptiveFusion = cfg;
+
+        cfg = baseAdaptiveFusionConfig;
+        cfg.enabled = true;
+        cfg.useDecoupledKla = false;
+        cfg.useCovariance = true;
+        cfg.useLinkQuality = true;
+        cfg.useFreshness = false;
+        cfg.useNIS = false;
+        cfg.useExistenceConfidence = true;
+        cfg.useDecoupledKla = true;
+        arms(5).name = '+decoupled KLA';
+        arms(5).adaptiveFusion = cfg;
+    case {'structureaware', 'structure_aware', 'structure-aware', ...
+            'structureawaredecoupledkla', 'structure_aware_decoupled_kla', ...
+            'structure-aware-decoupled-kla'}
+        cfg = baseAdaptiveFusionConfig;
+        cfg.enabled = true;
+        cfg.useDecoupledKla = false;
+        cfg.useCovariance = true;
+        cfg.useLinkQuality = true;
+        cfg.useFreshness = false;
+        cfg.useNIS = false;
+        cfg.useExistenceConfidence = true;
+        arms(4).name = '+existence confidence';
+        arms(4).adaptiveFusion = cfg;
+
+        cfg = baseAdaptiveFusionConfig;
+        cfg.enabled = true;
+        cfg.useDecoupledKla = false;
+        cfg.useCovariance = true;
+        cfg.useLinkQuality = true;
+        cfg.useFreshness = false;
+        cfg.useNIS = false;
+        cfg.useExistenceConfidence = true;
+        cfg.useDecoupledKla = true;
+        cfg.useStructureAwareKla = true;
+        cfg.usePosteriorStructureConsistency = false;
+        if abs(cfg.existenceConfidenceMinScore - 0.6) < 1e-9
+            cfg.existenceConfidenceMinScore = 0.85;
+        end
+        if abs(cfg.existenceConfidencePower - 1.0) < 1e-9
+            cfg.existenceConfidencePower = 2.0;
+        end
+        if abs(cfg.spatialDecouplingStrength - 1.0) < 1e-9
+            cfg.spatialDecouplingStrength = 0.5;
+        end
+        if abs(cfg.existenceDecouplingStrength - 1.0) < 1e-9
+            cfg.existenceDecouplingStrength = 0.15;
+        end
+        if cfg.spatialStructureStrength <= 0
+            cfg.spatialStructureStrength = 0.45;
+        end
+        if cfg.existenceStructureStrength <= 0
+            cfg.existenceStructureStrength = 0.08;
+        end
+        if cfg.structureReliabilityPower <= 0
+            cfg.structureReliabilityPower = 0.30;
+        end
+        arms(5).name = '+structure-aware decoupled KLA';
         arms(5).adaptiveFusion = cfg;
     otherwise
-        error('Unknown finalArmMode "%s". Use "fidFiaExistenceRefinement" or "factorAblation".', finalArmMode);
+        % 旧默认 robust-NIS 消融入口。保留是为了旧脚本兼容；当前 paper
+        % 主线请显式传 finalArmMode='fidFiaExistenceRefinement'。
+        cfg = baseAdaptiveFusionConfig;
+        cfg.enabled = true;
+        cfg.useDecoupledKla = false;
+        cfg.useCovariance = true;
+        cfg.useLinkQuality = true;
+        cfg.useFreshness = false;
+        cfg.useNIS = true;
+        cfg.robustNIS = true;
+        arms(4).name = '+robust NIS';
+        arms(4).adaptiveFusion = cfg;
+        arms = arms(1:4);
 end
 end
 
 function writeAblationReport(reportPath, numberOfTrials, baseSeed, useFixedSeed, ...
     sensorCommRange, fusionWeighting, leaderSensor, commConfig, pDropBySensorTrials, ...
-    arms, consOspa, consPos, consCard, eOspa, hOspa, rmse, cardErr, ...
+    arms, consOspa, consGospa, consPos, consCard, eOspa, hOspa, rmse, cardErr, ...
     filterRuntimeSeconds, simulationLength, finalArmMode)
 % WRITEABLATIONREPORT - 把一次实验的配置和结果落成 markdown 报告。
 %
@@ -671,6 +982,10 @@ if getField(commConfig, 'enableMultiRate', false)
 end
 fprintf(fid, '\n');
 fprintf(fid, '- finalArmMode: %s\n\n', finalArmMode);
+fprintf(fid, '- OSPA/GOSPA Euclidean cutoff c: 5\n');
+fprintf(fid, '- OSPA/GOSPA order p: 2\n');
+fprintf(fid, '- GOSPA alpha: 2\n');
+fprintf(fid, '- OSPA/GOSPA ground space: complete extracted kinematic state vector\n\n');
 
 fprintf(fid, '## Arm Configs\n');
 for armIdx = 1:numel(arms)
@@ -740,34 +1055,36 @@ end
 fprintf(fid, '\n');
 
 fprintf(fid, '## Per-Trial Network Disagreement Metrics\n');
-fprintf(fid, '| Trial | Seed | Arm | OSPA | RMSE | Cardinality |\n');
-fprintf(fid, '|------:|-----:|:----|-----:|-----:|------------:|\n');
+fprintf(fid, '| Trial | Seed | Arm | OSPA | GOSPA | Localization | Cardinality |\n');
+fprintf(fid, '|------:|-----:|:----|-----:|------:|-----:|------------:|\n');
 trialSeeds = computeTrialSeeds(numberOfTrials, baseSeed, useFixedSeed);
 for trial = 1:numberOfTrials
     for armIdx = 1:numel(arms)
-        fprintf(fid, '| %d | %.0f | %s | %.6f | %.6f | %.6f |\n', ...
+        fprintf(fid, '| %d | %.0f | %s | %.6f | %.6f | %.6f | %.6f |\n', ...
             trial, trialSeeds(trial), arms(armIdx).name, ...
-            consOspa(trial, armIdx), consPos(trial, armIdx), consCard(trial, armIdx));
+            consOspa(trial, armIdx), consGospa(trial, armIdx), ...
+            consPos(trial, armIdx), consCard(trial, armIdx));
     end
 end
 fprintf(fid, '\n');
 
 fprintf(fid, '## Network Disagreement Metrics (mean across trials)\n');
-fprintf(fid, '| Arm | OSPA | RMSE | Cardinality |\n');
-fprintf(fid, '|:----|-----:|-----:|------------:|\n');
+fprintf(fid, '| Arm | OSPA | GOSPA | Localization | Cardinality |\n');
+fprintf(fid, '|:----|-----:|------:|-----:|------------:|\n');
 for armIdx = 1:numel(arms)
-    fprintf(fid, '| %s | %.6f | %.6f | %.6f |\n', arms(armIdx).name, ...
-        mean(consOspa(:, armIdx)), mean(consPos(:, armIdx), 'omitnan'), mean(consCard(:, armIdx)));
+    fprintf(fid, '| %s | %.6f | %.6f | %.6f | %.6f |\n', arms(armIdx).name, ...
+        mean(consOspa(:, armIdx)), mean(consGospa(:, armIdx)), ...
+        mean(consPos(:, armIdx), 'omitnan'), mean(consCard(:, armIdx)));
 end
 
 fprintf(fid, '\n## Network Disagreement Metrics With Trial Variability\n');
-writeMetricStatsTable(fid, {arms.name}, {'OSPA', 'RMSE', 'Cardinality'}, ...
-    {consOspa, consPos, consCard}, [false, true, false]);
+writeMetricStatsTable(fid, {arms.name}, {'OSPA', 'GOSPA', 'Localization', 'Cardinality'}, ...
+    {consOspa, consGospa, consPos, consCard}, [false, false, true, false]);
 
 if numel(arms) >= 2
     fprintf(fid, '\n## Paired Improvements Relative to %s\n', baselineName);
-    writePairedImprovementTable(fid, {arms.name}, {'OSPA', 'RMSE', 'Cardinality'}, ...
-        {consOspa, consPos, consCard}, [false, true, false]);
+    writePairedImprovementTable(fid, {arms.name}, {'OSPA', 'GOSPA', 'Localization', 'Cardinality'}, ...
+        {consOspa, consGospa, consPos, consCard}, [false, false, true, false]);
 end
 
 fprintf(fid, '\n## Computational Cost\n');
@@ -1153,12 +1470,14 @@ for g = 1:numel(groupCounts)
 end
 end
 
-function [posConsensus, cardConsensus, ospaConsensus] = computeConsensusMetrics(stateEstimatesBySensor, model)
+function [posConsensus, cardConsensus, ospaConsensus, gospaConsensus] = computeConsensusMetrics(stateEstimatesBySensor, model)
 % COMPUTECONSENSUSMETRICS - 计算跨节点 disagreement，而不是 truth error。
 %
 % posConsensus  : 对每对 sensor 的估计集合做 Hungarian matching 后求位置 RMSE；
 % cardConsensus : 每个 sensor 的目标数和全网 median count 的平均偏差；
 % ospaConsensus : 对每对 sensor 输出做对称 OSPA，衡量有限集层面的 disagreement。
+% gospaConsensus: 与 Euclidean OSPA 相同完整状态集合上的
+%                 GOSPA(c=5,p=2,alpha=2)，不做基数归一化。
 %
 % 这些指标回答的是“各节点融合后是否趋于一致”。因此报告里必须同时
 % 保留 local tracking metrics，防止只优化一致性而牺牲 truth-referenced 质量。
@@ -1167,6 +1486,7 @@ simLength = numel(stateEstimatesBySensor{1}.mu);
 posConsensus = zeros(1, simLength);
 cardConsensus = zeros(1, simLength);
 ospaConsensus = zeros(1, simLength);
+gospaConsensus = zeros(1, simLength);
 for t = 1:simLength
     counts = zeros(1, numSensors);
     for s = 1:numSensors
@@ -1178,6 +1498,8 @@ for t = 1:simLength
     pairCount = 0;
     ospaSum = 0;
     ospaCount = 0;
+    gospaSum = 0;
+    gospaCount = 0;
     for i = 1:numSensors-1
         for j = i+1:numSensors
             d = estimateSetRmse(stateEstimatesBySensor{i}, stateEstimatesBySensor{j}, t);
@@ -1188,6 +1510,9 @@ for t = 1:simLength
             dOspa = estimateSetOspaConsensus(stateEstimatesBySensor{i}, stateEstimatesBySensor{j}, t, model);
             ospaSum = ospaSum + dOspa;
             ospaCount = ospaCount + 1;
+            dGospa = estimateSetGospaConsensus(stateEstimatesBySensor{i}, stateEstimatesBySensor{j}, t, model);
+            gospaSum = gospaSum + dGospa;
+            gospaCount = gospaCount + 1;
         end
     end
     if pairCount > 0
@@ -1199,6 +1524,11 @@ for t = 1:simLength
         ospaConsensus(t) = ospaSum / ospaCount;
     else
         ospaConsensus(t) = NaN;
+    end
+    if gospaCount > 0
+        gospaConsensus(t) = gospaSum / gospaCount;
+    else
+        gospaConsensus(t) = NaN;
     end
 end
 end
@@ -1297,6 +1627,10 @@ end
 [eAB, ~] = ospa(muA, muA, SigmaA, muB, SigmaB, model.ospaParameters);
 [eBA, ~] = ospa(muB, muB, SigmaB, muA, SigmaA, model.ospaParameters);
 dist = 0.5 * (eAB(1) + eBA(1));
+end
+
+function dist = estimateSetGospaConsensus(estA, estB, t, model)
+dist = computeGospaBetweenEstimates(estA, estB, t, model);
 end
 
 function offsets = localFormationOffsets(formationType, spacing, count)
