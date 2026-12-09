@@ -215,8 +215,12 @@ function createOSPAPlots(performanceReport, colors, params)
     for i = 1:length(singleSensor.algorithms)
         for j = 1:length(singleSensor.algorithms)
             if i ~= j
+                labelColor = 'black';
+                if pValues(i,j) < 0.05
+                    labelColor = 'red';
+                end
                 text(j, i, sprintf('%.3f', pValues(i,j)), 'HorizontalAlignment', 'center', ...
-                    'Color', pValues(i,j) < 0.05 ? 'red' : 'black', 'FontWeight', 'bold');
+                    'Color', labelColor, 'FontWeight', 'bold');
             end
         end
     end

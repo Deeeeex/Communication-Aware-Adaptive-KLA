@@ -8,6 +8,8 @@ The experiment settings, reference implementation and archived numerical
 records for manuscript R2 v5 were integrated from Adaptive-KLA at
 `4b616647bfb4df9867fd27ad15cf7c3aa9c1a51a`, under the same license.
 `experiments/` contains experiment orchestration, not a second filter library.
-Its source manifest covers the shared project files and records the one
-portability change to the MAT writer. The published evidence is unchanged;
+Its source manifest records the current locations of the shared project files
+and identifies changes to the MAT writer, path setup, source inventory, and
+the annotation color syntax in a plotting utility.
+The published evidence is unchanged;
 its checksums are in `results/manifest.json`.

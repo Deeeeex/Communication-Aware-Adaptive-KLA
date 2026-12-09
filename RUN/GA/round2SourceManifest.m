@@ -1,7 +1,7 @@
 function manifest = round2SourceManifest(root)
 % Hash every M-file in the bounded runtime scope, including the study harness.
 dirs = {'', 'common', 'lmb', 'lmbm', 'marginalEvalulations', 'trials', ...
-    'multisensorLmb', 'multisensorLmbm', fullfile('RUN', 'GA')};
+    'multisensorLmb', 'multisensorLmbm', fullfile('RUN', 'GA'), 'examples', 'analysis', 'tests'};
 manifest = struct('path', {}, 'sha256', {});
 for d = 1:numel(dirs)
     files = dir(fullfile(root, dirs{d}, '*.m'));

@@ -1,6 +1,6 @@
 {
   "upstream": "Adaptive-KLA@4b616647",
-  "integration": "Root-relative paths. Only RUN/GA/round2AtomicSave.m differs from the reference: shared MATLAB/Octave MAT-file I/O.",
+  "integration": "Paths are relative to the project root. Moved files retain their upstream paths; upstream_sha256 identifies portability, layout or plotting syntax changes.",
   "files": [
     {
       "path": "RUN/GA/buildGospaMainTable.m",
@@ -41,7 +41,8 @@
     },
     {
       "path": "RUN/GA/round2SourceManifest.m",
-      "sha256": "f08a7c31ab649be27025445f0fcf4633f6ceeffd38aabaa109b872ac35ddd65b"
+      "sha256": "f4e204c6907713be804ada65b467d8d8471859da0b7d17d2be6701fa11cc6e63",
+      "upstream_sha256": "f08a7c31ab649be27025445f0fcf4633f6ceeffd38aabaa109b872ac35ddd65b"
     },
     {
       "path": "RUN/GA/round2StudyDesign.m",
@@ -152,8 +153,9 @@
       "sha256": "8afe901e1161ae9dc58993ccbace647f02a9cb5cebf7b14455cc6574aaae4de2"
     },
     {
-      "path": "analyzeCommunicationLevelImpact.m",
-      "sha256": "98235fd7183b3b297a396a659331ebf043e6edf2a392bfecb7f7829323d024e7"
+      "path": "analysis/analyzeCommunicationLevelImpact.m",
+      "sha256": "98235fd7183b3b297a396a659331ebf043e6edf2a392bfecb7f7829323d024e7",
+      "upstream_path": "analyzeCommunicationLevelImpact.m"
     },
     {
       "path": "common/Hungarian.m",
@@ -256,16 +258,19 @@
       "sha256": "3788e9fbdf18f22063137ca757f62e033ac309a10514f2fb0a5e1d88d31d5a49"
     },
     {
-      "path": "compareSensorMotionPerformance.m",
-      "sha256": "363eebfbf06d8c3c97c2aca25884de7671e6326f8e67388994a8c4b2c2f11ef5"
+      "path": "analysis/compareSensorMotionPerformance.m",
+      "sha256": "363eebfbf06d8c3c97c2aca25884de7671e6326f8e67388994a8c4b2c2f11ef5",
+      "upstream_path": "compareSensorMotionPerformance.m"
     },
     {
-      "path": "demo_ct_motion.m",
-      "sha256": "e1eb796ae29954d8fe0c11e71f9221c4b6444783db8c2fcbce4a784f4579ef27"
+      "path": "examples/demo_ct_motion.m",
+      "sha256": "e1eb796ae29954d8fe0c11e71f9221c4b6444783db8c2fcbce4a784f4579ef27",
+      "upstream_path": "demo_ct_motion.m"
     },
     {
-      "path": "generateAdvancedModel.m",
-      "sha256": "652a5499df05dfc4c3cf2127f2ae81a6bfc60e0861e0abad56789cdc93b974a4"
+      "path": "common/generateAdvancedModel.m",
+      "sha256": "652a5499df05dfc4c3cf2127f2ae81a6bfc60e0861e0abad56789cdc93b974a4",
+      "upstream_path": "generateAdvancedModel.m"
     },
     {
       "path": "lmb/computePosteriorLmbSpatialDistributions.m",
@@ -396,84 +401,104 @@
       "sha256": "1b34484a0bdb3acd7a66a116f37f427f3f1c6a9bc9b2207f917519dfab267bc4"
     },
     {
-      "path": "poissrnd.m",
-      "sha256": "db6a7329a5dc25a51b57a4d01191411844fb00f788c8da2fe61c9a1669829fe1"
+      "path": "common/poissrnd.m",
+      "sha256": "db6a7329a5dc25a51b57a4d01191411844fb00f788c8da2fe61c9a1669829fe1",
+      "upstream_path": "poissrnd.m"
     },
     {
-      "path": "runAdvancedPerformanceAnalysis.m",
-      "sha256": "baba2b0bee6996890145bb71ae3c0099192d93a2508244b328aae01b51cb0249"
+      "path": "analysis/runAdvancedPerformanceAnalysis.m",
+      "sha256": "baba2b0bee6996890145bb71ae3c0099192d93a2508244b328aae01b51cb0249",
+      "upstream_path": "runAdvancedPerformanceAnalysis.m"
     },
     {
-      "path": "runFilters.m",
-      "sha256": "e9a5ef3bd162b3b6681ed7c866d91c1d60cb1f6b121dec8d81433cef704a2842"
+      "path": "examples/runFilters.m",
+      "sha256": "e9a5ef3bd162b3b6681ed7c866d91c1d60cb1f6b121dec8d81433cef704a2842",
+      "upstream_path": "runFilters.m"
     },
     {
-      "path": "runMultisensorFilters.m",
-      "sha256": "7a29c0a2d00ca641c89953a8299d4c3704e1b0de3ea6f92ac9ee73d0a18801e9"
+      "path": "examples/runMultisensorFilters.m",
+      "sha256": "7a29c0a2d00ca641c89953a8299d4c3704e1b0de3ea6f92ac9ee73d0a18801e9",
+      "upstream_path": "runMultisensorFilters.m"
     },
     {
-      "path": "runMultisensorFilters_formation.m",
-      "sha256": "62e543f25f39945a8d2a57eea8bcc7ed1319d69951c24f64ae1cb9324801d12e"
+      "path": "examples/runMultisensorFilters_formation.m",
+      "sha256": "62e543f25f39945a8d2a57eea8bcc7ed1319d69951c24f64ae1cb9324801d12e",
+      "upstream_path": "runMultisensorFilters_formation.m"
     },
     {
-      "path": "runMultisensorFilters_mobile.m",
-      "sha256": "8c566b8c3a50660b6cdf2c91f03085d8751bfa59a7278b9bdbea92b16c6299e0"
+      "path": "examples/runMultisensorFilters_mobile.m",
+      "sha256": "8c566b8c3a50660b6cdf2c91f03085d8751bfa59a7278b9bdbea92b16c6299e0",
+      "upstream_path": "runMultisensorFilters_mobile.m"
     },
     {
       "path": "setPath.m",
-      "sha256": "0d206c3b0090c48d3f858ec14fd448bfecf9f0fb4dafb31035db2b3c9850b2a8"
+      "sha256": "e45beb788511ba2455b3a105f259e8ad6631f751ada46cab3b180b7d32a268ad",
+      "upstream_sha256": "0d206c3b0090c48d3f858ec14fd448bfecf9f0fb4dafb31035db2b3c9850b2a8"
     },
     {
-      "path": "test_aa_lmb_track_merging.m",
-      "sha256": "f749402a31682e3931d27994f5843b4d738af8e602bf8e83304f820bf0e78fa3"
+      "path": "tests/test_aa_lmb_track_merging.m",
+      "sha256": "f749402a31682e3931d27994f5843b4d738af8e602bf8e83304f820bf0e78fa3",
+      "upstream_path": "test_aa_lmb_track_merging.m"
     },
     {
-      "path": "test_additional_attempts_appendix.m",
-      "sha256": "71bbd9b82a16049f95d004cc08912e0e22bc7b400213040a181f4c44e6040726"
+      "path": "tests/test_additional_attempts_appendix.m",
+      "sha256": "71bbd9b82a16049f95d004cc08912e0e22bc7b400213040a181f4c44e6040726",
+      "upstream_path": "test_additional_attempts_appendix.m"
     },
     {
-      "path": "test_export_figure4_series.m",
-      "sha256": "1afc59d3489d093d92a800b515a4762868e811822155b66a397a478d933af051"
+      "path": "tests/test_export_figure4_series.m",
+      "sha256": "1afc59d3489d093d92a800b515a4762868e811822155b66a397a478d933af051",
+      "upstream_path": "test_export_figure4_series.m"
     },
     {
-      "path": "test_ideal_comm_compare.m",
-      "sha256": "c71a06501d6577130040c46a810ef26da800375ceffc53f52e2f88de84b423bb"
+      "path": "tests/test_ideal_comm_compare.m",
+      "sha256": "c71a06501d6577130040c46a810ef26da800375ceffc53f52e2f88de84b423bb",
+      "upstream_path": "test_ideal_comm_compare.m"
     },
     {
-      "path": "test_mobile_sensors.m",
-      "sha256": "e7ee0bbcdc511f22dce6e48bc10337d2fc77f97df16ec88201cc47d69ea73afe"
+      "path": "tests/test_mobile_sensors.m",
+      "sha256": "e7ee0bbcdc511f22dce6e48bc10337d2fc77f97df16ec88201cc47d69ea73afe",
+      "upstream_path": "test_mobile_sensors.m"
     },
     {
-      "path": "test_reviewer_baseline_adaptations.m",
-      "sha256": "ceaa74144b58fe8dfcd0d6e85c23460546ca4bf7e081b1bd9fad0ed7eacd98b5"
+      "path": "tests/test_reviewer_baseline_adaptations.m",
+      "sha256": "ceaa74144b58fe8dfcd0d6e85c23460546ca4bf7e081b1bd9fad0ed7eacd98b5",
+      "upstream_path": "test_reviewer_baseline_adaptations.m"
     },
     {
-      "path": "test_reviewer_result_pipeline.m",
-      "sha256": "75247fa4467e89bcfd8f69e6f0a7a48c6d3789bb36c7afc055f1244e63ff4ade"
+      "path": "tests/test_reviewer_result_pipeline.m",
+      "sha256": "75247fa4467e89bcfd8f69e6f0a7a48c6d3789bb36c7afc055f1244e63ff4ade",
+      "upstream_path": "test_reviewer_result_pipeline.m"
     },
     {
-      "path": "test_round2_unified.m",
-      "sha256": "1a71ced2481ed665c7ea813a966e281ecbcb91d15b78a53931f76f166a3eed5b"
+      "path": "tests/test_round2_unified.m",
+      "sha256": "1a71ced2481ed665c7ea813a966e281ecbcb91d15b78a53931f76f166a3eed5b",
+      "upstream_path": "test_round2_unified.m"
     },
     {
-      "path": "test_round2_unified_collection.m",
-      "sha256": "9b44aecd0b7da96444513e03c3fdd30dd7f0de78fdd191d83cf41933ba784461"
+      "path": "tests/test_round2_unified_collection.m",
+      "sha256": "9b44aecd0b7da96444513e03c3fdd30dd7f0de78fdd191d83cf41933ba784461",
+      "upstream_path": "test_round2_unified_collection.m"
     },
     {
-      "path": "test_standard_ideal_distributed_compare.m",
-      "sha256": "6088b9b7ae807470b7304a2e4376267fdd56c70b987dd5644e4ef1b3f43ab358"
+      "path": "tests/test_standard_ideal_distributed_compare.m",
+      "sha256": "6088b9b7ae807470b7304a2e4376267fdd56c70b987dd5644e4ef1b3f43ab358",
+      "upstream_path": "test_standard_ideal_distributed_compare.m"
     },
     {
-      "path": "test_standard_ideal_fixed_compare.m",
-      "sha256": "dfc3195fbae5534f7dbd99e5e937433dab1821e609eef2598913f79391f91776"
+      "path": "tests/test_standard_ideal_fixed_compare.m",
+      "sha256": "dfc3195fbae5534f7dbd99e5e937433dab1821e609eef2598913f79391f91776",
+      "upstream_path": "test_standard_ideal_fixed_compare.m"
     },
     {
-      "path": "test_state_dependent_quality_false_targets_compare.m",
-      "sha256": "f67f9c22971767725a8a4ac6cbadde71d492da473d3a1ac9d68fea2b1c603bd7"
+      "path": "tests/test_state_dependent_quality_false_targets_compare.m",
+      "sha256": "f67f9c22971767725a8a4ac6cbadde71d492da473d3a1ac9d68fea2b1c603bd7",
+      "upstream_path": "test_state_dependent_quality_false_targets_compare.m"
     },
     {
-      "path": "test_structure_aware_consistency.m",
-      "sha256": "c006dbca9b5e4ac1138c073cd53703551d9b8cfed464eae47fd178474cf1605e"
+      "path": "tests/test_structure_aware_consistency.m",
+      "sha256": "c006dbca9b5e4ac1138c073cd53703551d9b8cfed464eae47fd178474cf1605e",
+      "upstream_path": "test_structure_aware_consistency.m"
     },
     {
       "path": "trials/lmbFilterTimeTrials.m",
@@ -504,8 +529,10 @@
       "sha256": "cff8120d87a87897dc3c94a55372bd8b9b2cfaa4860c038eb2ed2a510bb4a460"
     },
     {
-      "path": "visualizeFilterPerformance.m",
-      "sha256": "85391d08a23caa217153706209dda7439c313b5dcea52f73ad8f9a8ad92e9cf0"
+      "path": "analysis/visualizeFilterPerformance.m",
+      "upstream_sha256": "85391d08a23caa217153706209dda7439c313b5dcea52f73ad8f9a8ad92e9cf0",
+      "sha256": "bac3fcf8822bb5f376c85e5b961a5d0843edc682686cced4901712b209293cdc",
+      "upstream_path": "visualizeFilterPerformance.m"
     },
     {
       "path": "RUN/AA/runAaBalancedCardinalityValidation.m",

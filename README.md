@@ -31,6 +31,17 @@ To inspect the results without rerunning the filters, start with the [results in
 
 ## Implementation and license
 
+| Directory | Contents |
+| --- | --- |
+| [examples/](examples/) | Single-sensor, multi-sensor and mobile-sensor demos |
+| [analysis/](analysis/) | Performance comparisons and plotting scripts |
+| [tests/](tests/) | Unit checks and historical regression scripts; some historical tests require intermediate files |
+| [experiments/](experiments/) and [RUN/](RUN/) | Paper configurations and reproducible runners; scenario implementations grouped by fusion method |
+| [common/](common/), [multisensorLmb/](multisensorLmb/) | Shared simulation utilities and the distributed LMB filter |
+| [results/](results/) | Archived numerical results (new runs are written separately) |
+
+For demos, analysis and tests, start in the repository root and run `setPath` once, then call the script by name (for example, `test_structure_aware_consistency`). The paper entry point `run_paper_v5` sets its own paths. Checkpoints from before the script reorganization have a different source digest: keep them, and use a new output directory with `run_experiments` when rerunning those cases (see the [experiment guide](experiments/README.md)).
+
 The [experiment configurations](experiments/experiment_cases.m) use the same [adaptive weighting function](multisensorLmb/computeAdaptiveFusionWeights.m) and [geometric-average merger](multisensorLmb/gaLmbTrackMerging.m) as the rest of the project. The code is distributed under the [MIT License](LICENSE); see [NOTICE.md](NOTICE.md) for its relationship to the original multi-sensor LMB implementation.
 
 ## Citation

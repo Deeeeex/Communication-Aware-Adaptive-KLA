@@ -3,7 +3,7 @@ function value = experiment_source_digest()
 here = fileparts(fileparts(mfilename('fullpath')));
 dirs = {'experiments', 'experiments/archived_analysis', '', 'common', 'lmb', 'lmbm', ...
     'marginalEvalulations', 'trials', 'multisensorLmb', 'multisensorLmbm', ...
-    'RUN/GA', 'RUN/AA'};
+    'RUN/GA', 'RUN/AA', 'examples', 'analysis', 'tests'};
 entries = {};
 for d = 1:numel(dirs)
     files = dir(fullfile(here, dirs{d}, '*.m'));
