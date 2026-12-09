@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use this software or its archived results, please cite the journal article below."
+type: software
+title: "Communication-Aware-Adaptive-KLA"
+authors:
+  - name: "Communication-Aware-Adaptive-KLA contributors"
+repository-code: "https://github.com/Deeeeex/Communication-Aware-Adaptive-KLA"
+license: MIT
+preferred-citation:
+  type: article
+  title: "Communication-aware adaptive weights for consensus-oriented distributed KLA-based LMB fusion"
+  authors:
+    - family-names: Lang
+      given-names: Hao
+    - family-names: Chen
+      given-names: Jinhao
+    - family-names: Wo
+      given-names: Tianyu
+  journal: "Information Fusion"
+  volume: "139"
+  start: "104907"
+  year: 2027
+  doi: "10.1016/j.inffus.2026.104907"
